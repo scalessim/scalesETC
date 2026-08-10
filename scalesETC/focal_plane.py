@@ -41,7 +41,8 @@ class FocalPlane:
     def get_fp(self, dit, nexps, pmat, rmat, 
                Target=None, cube=None, shot_off=False,
                bg_off=False, verbose=False,return_phots=False,
-               medium=False, vortex=False,extraction='optimal'):
+               medium=False, vortex=False,extraction='optimal',
+               skip_conv=False):
         
 
         skybg = self.SkyBG.resample(self.lam) * self.fov / self.num_spaxel**2        
@@ -51,9 +52,13 @@ class FocalPlane:
             skybg = self.SkyBG.resample(self.lam) * self.fov / (self.num_spaxel*(self.num_spaxel-1))        
             instbg = self.Inst.get_em(self.lam) * self.fov / (self.num_spaxel*(self.num_spaxel-1))
 
-        qe = self.QE.get_qe(self.lam)
 
-        self.bg = skybg + instbg
+        #plt.plot(self.lam,skybg)
+        #plt.plot(self.lam,instbg)
+        #plt.show()
+
+        
+        qe = self.QE.get_qe(self.lam)
 
         filtertrans = self.Filter.interp(self.lam)
         skytrans = self.SkyTrans.resample(self.lam)
@@ -64,6 +69,11 @@ class FocalPlane:
         bg_spec_in_phot = dit*(teltrans*insttrans*filtertrans*skybg + insttrans*filtertrans*instbg) * self.dlam * self.area.to(u.cm**2)
         bg_spec_in_dn = bg_spec_in_phot*qe / self.gain / u.electron
 
+        #plt.plot(self.lam,bg_spec_in_phot)
+        #plt.show()
+        #print(bg_spec_in_phot)
+        #stop
+
         IFScube_seq = np.zeros((nexps,len(self.rlam), self.num_spaxel, self.num_spaxel))
         if vortex==True:
             IFScube_seq_nc = np.zeros((nexps,len(self.rlam), self.num_spaxel, self.num_spaxel))
@@ -72,16 +82,19 @@ class FocalPlane:
             IFScube_seq = np.zeros((nexps,len(self.rlam), self.num_spaxel, self.num_spaxel-1))
         img_seq = np.zeros([nexps,2048,2048])
 
+            
         for nexp in range(nexps):
             img = np.ones((len(self.lam), self.num_spaxel, self.num_spaxel))
             if medium==True:
                 img = np.ones((len(self.lam), self.num_spaxel, self.num_spaxel-1))
-            if vortex==True:
-                psf_nc, psf = self.PSF.PSF_sequence(nframes=1, vortex=vortex, med=medium)
-                img_nc = np.ones((len(self.lam), self.num_spaxel, self.num_spaxel))
 
-            else:
-                psf = self.PSF.PSF_sequence(nframes=1, vortex=vortex, med=medium)
+            if skip_conv==False:
+                if vortex==True:
+                    psf_nc, psf = self.PSF.PSF_sequence(nframes=1, vortex=vortex, med=medium)
+                    img_nc = np.ones((len(self.lam), self.num_spaxel, self.num_spaxel))
+    
+                else:
+                    psf = self.PSF.PSF_sequence(nframes=1, vortex=vortex, med=medium)
             
             if not bg_off:
                 #print('adding bkg')
@@ -92,12 +105,12 @@ class FocalPlane:
                 else:
                     img = img * bg_spec_in_dn[:, None, None].si.value
                     if vortex == True:
-                        img_nc = img_nc * bg_spec_in_dn[:, None, None].si.value
+                        img_nc = img_nc * bg_spec_in_dn[:, None, None].si.value                
             else:
                 #print('no bkg added')
                 img[:] = 0.0
 
-            if Target:
+            if Target is not None:
                 source = Target.resample(self.lam)
                 h = 6.621e-27*u.cm*u.cm*u.g/u.s
                 c = 2.9979e10*u.cm/u.s
@@ -105,7 +118,9 @@ class FocalPlane:
                 source2 = source.to(u.cm*u.cm*u.g/u.s/u.s/u.cm/u.cm/u.micron/u.s) * lamscm / h / c * u.ph
                 source_spec_in_phot = dit*self.trans*source2 * self.dlam * self.area.to(u.cm**2)
                 source_spec_in_dn = source_spec_in_phot*qe / self.gain / u.electron
-       
+                #plt.plot(self.lam,source_spec_in_phot)
+                #plt.show()
+                #print(source_spec_in_phot)
                 if return_phots == True:
                     img += psf[0] * source_spec_in_phot[:, None, None].value
                     if vortex == True:
@@ -117,14 +132,22 @@ class FocalPlane:
 
                     
             if cube is not None:
+                if len(cube.shape)==4: dcube4=True
+                else: dcube4=False
                 h = 6.621e-27*u.cm*u.cm*u.g/u.s
                 c = 2.9979e10*u.cm/u.s
                 lamscm = self.lam.to(u.cm)
                 cube2 = []
-                for x in range(len(cube)):
-                    tmp = cube[x].to(u.cm*u.cm*u.g/u.s/u.s/u.cm/u.cm/u.micron/u.s) * lamscm[x] / h / c * u.ph
-                    cube2.append(tmp)
-                cube2 = np.array(cube2)
+                if dcube4==False:
+                    for x in range(len(cube)): #this expects the cube to not have an nexp dimension!
+                        tmp = cube[x].to(u.cm*u.cm*u.g/u.s/u.s/u.cm/u.cm/u.micron/u.s) * lamscm[x] / h / c * u.ph
+                        cube2.append(tmp)
+                    cube2 = np.array(cube2)
+                else:
+                    for x in range(len(cube[nexp])):
+                        tmp = cube[nexp,x].to(u.cm*u.cm*u.g/u.s/u.s/u.cm/u.cm/u.micron/u.s) * lamscm[x] / h / c * u.ph
+                        cube2.append(tmp)
+                    cube2 = np.array(cube2)
                 mult_phot = dit*self.trans * self.dlam * self.area.to(u.cm**2)
                 mult_dn = mult_phot * qe / self.gain / u.electron
                 if return_phots == True:
@@ -132,18 +155,15 @@ class FocalPlane:
                 else:
                     img += (cube2 * mult_dn[:, None, None]).value
                     #print('scaling cube')
-                img = self.PSF.convolve(psf,img)
+                if skip_conv == False: img = self.PSF.convolve(psf,img)
 
-            #if adiscene is not None:
-                
-            
             img_flat = np.matrix(img.reshape(np.prod(img.shape),1))
             if vortex == True:
                 img_nc_flat = np.matrix(img_nc.reshape(np.prod(img_nc.shape),1))
                 image_nc = np.array(pmat*img_nc_flat).reshape([2048,2048])
             
             image = np.array(pmat*img_flat).reshape([2048,2048])
-
+            #print('sum of projected detector image:',np.sum(image))
             if shot_off==False: 
                 image = np.random.poisson(image)
                 if vortex == True:
@@ -182,7 +202,13 @@ class FocalPlane:
                     IFScube = res_sp[0].reshape([54,108,108])
                 else:
                     IFScube = res_sp[0].reshape([1900,18,17])
-            
+            #print(IFScube.shape)
+            #plt.imshow(np.sum(IFScube,axis=0))
+            #plt.colorbar()
+            #plt.show()
+            #print('sum of cube, fp:',np.sum(IFScube))
+            #print('max of cube, fp:',np.max(IFScube))
+
             IFScube_seq[nexp] = IFScube
             if vortex == True:
                 IFScube_seq_nc[nexp] = IFScube_nc

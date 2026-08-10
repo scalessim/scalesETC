@@ -4,6 +4,7 @@ import astropy.io.fits as pyfits
 from .io import *
 import astropy.constants as const
 import astropy.units as u
+from scipy import ndimage
 
 def phoenix_star(T_s = 3800,logg = 4.5,zz = 0.0,rstar = 1.0,dstar = 20,
                  Hmag = None, Lmag=None, Kmag=None, Mmag=None,
@@ -31,47 +32,29 @@ def phoenix_star(T_s = 3800,logg = 4.5,zz = 0.0,rstar = 1.0,dstar = 20,
     dstar = dstar*u.pc.to(u.cm)
     I_lam = specstar * (rstar / dstar)**2 * 1.0e-4 ##to convert from /cm to /um
     
-    Lflux = I_lam[np.where(np.abs(wav-3.8)==np.min(np.abs(wav-3.8)))]
-    Kflux = I_lam[np.where(np.abs(wav-2.19)==np.min(np.abs(wav-2.19)))]
-    Mflux = I_lam[np.where(np.abs(wav-5.0)==np.min(np.abs(wav-5.0)))]
-    Hflux = I_lam[np.where(np.abs(wav-1.6)==np.min(np.abs(wav-1.6)))]
+    Lflux = np.mean(I_lam[np.where(np.abs(wav-3.4)<0.45)])
+    Kflux = np.mean(I_lam[np.where(np.abs(wav-2.19)<0.27)])
+    Mflux = np.mean(I_lam[np.where(np.abs(wav-5.03)<0.53)])
+    Hflux = np.mean(I_lam[np.where(np.abs(wav-1.63)<0.2)])
 
-    Lmag_t = -2.5*np.log10(Lflux/(Jy_to_flam(288.0,3.8)))
-    Mmag_t = -2.5*np.log10(Mflux/(Jy_to_flam(158.0,5.0)))
+    Lmag_t = -2.5*np.log10(Lflux/(Jy_to_flam(288.0,3.4)))
+    Mmag_t = -2.5*np.log10(Mflux/(Jy_to_flam(158.0,5.03)))
     Kmag_t = -2.5*np.log10(Kflux/(Jy_to_flam(653.0,2.19)))
-    Hmag_t = -2.5*np.log10(Hflux/(Jy_to_flam(1040.0,1.6)))
+    Hmag_t = -2.5*np.log10(Hflux/(Jy_to_flam(1040.0,1.63)))
 
-    """
-    print(Lflux)
-    print(Jy_to_flam(288,3.8))
-    print(Lflux/Jy_to_flam(288,3.8))
-    print(Lmag_t)
-    print(Lmag)
-    print(10**((-Lmag-Lmag_t)/2.5))
-    print(Lflux*(10**((-Lmag-Lmag_t)/2.5)))
-    """
-
-
+    targ = Target(wav,I_lam)
+    
     if Lmag!=None:
         targ = Target(wav,I_lam*(10**(-(Lmag-Lmag_t)/2.5)))
 
-        Ltest = targ.y.value[np.where(np.abs(targ.x.value-3.8)==np.min(np.abs(targ.x.value-3.8)))]
-        print(Ltest)
-
-        
-    elif Mmag!=None:
+    if Mmag!=None:
         targ = Target(wav,I_lam*(10**(-(Mmag-Mmag_t)/2.5)))
     
-    elif Kmag!=None:
+    if Kmag!=None:
         targ = Target(wav,I_lam*(10**(-(Kmag-Kmag_t)/2.5)))
 
-    elif Hmag!=None:
+    if Hmag!=None:
         targ = Target(wav,I_lam*(10**(-(Hmag-Hmag_t)/2.5)))
-    
-    else: targ = Target(wav,I_lam)
-        
-    Ltest = targ.y.value[np.where(np.abs(targ.x.value-3.8)==np.min(np.abs(targ.x.value-3.8)))]
-    print(Ltest)
     return targ
 
 def sonora_planet(T_p=300,sg=100,rp=1.0,d=10.0,
@@ -83,8 +66,8 @@ def sonora_planet(T_p=300,sg=100,rp=1.0,d=10.0,
     a = np.loadtxt(sonoradir+'spectra/sp_t'+str(int(T_p))+'g'+str(sg)+'nc_m0.0.gz',skiprows=2) 
     #microns, fnu in cgs through surface (erg / s /cm^2 / Hz), lam in microns
     a = a[::-1]
-    a_lo = a[np.where(a[:,0] > 1.0)]
-    a_sub = a_lo[np.where(a_lo[:,0] < 5.5)]
+    a_lo = a[np.where(a[:,0] > 0.8)]
+    a_sub = a_lo[np.where(a_lo[:,0] < 5.6)]
     lplan_um = a_sub[:,0]
     
     a_dist = a_sub.copy()
@@ -96,36 +79,42 @@ def sonora_planet(T_p=300,sg=100,rp=1.0,d=10.0,
     I_lam = flam_tmp * 1.0e-4 ###now in erg / s / cm^2 / um
     wav = a_dist[:,0]
 
-    Lflux = I_lam[np.where(np.abs(wav-3.8)==np.min(np.abs(wav-3.8)))]
-    Kflux = I_lam[np.where(np.abs(wav-2.19)==np.min(np.abs(wav-2.19)))]
-    Mflux = I_lam[np.where(np.abs(wav-5.0)==np.min(np.abs(wav-5.0)))]
-    Hflux = I_lam[np.where(np.abs(wav-1.6)==np.min(np.abs(wav-1.6)))]
+    
 
-    Lmag_t = -2.5*np.log10(Lflux/(Jy_to_flam(288.0,3.8)))
-    Mmag_t = -2.5*np.log10(Mflux/(Jy_to_flam(158.0,5.0)))
+    Lflux = np.mean(I_lam[np.where(np.abs(wav-3.4)<0.45)])
+    Kflux = np.mean(I_lam[np.where(np.abs(wav-2.19)<0.27)])
+    Mflux = np.mean(I_lam[np.where(np.abs(wav-5.03)<0.53)])
+    Hflux = np.mean(I_lam[np.where(np.abs(wav-1.63)<0.2)])
+
+    Lmag_t = -2.5*np.log10(Lflux/(Jy_to_flam(288.0,3.4)))
+    Mmag_t = -2.5*np.log10(Mflux/(Jy_to_flam(158.0,5.03)))
     Kmag_t = -2.5*np.log10(Kflux/(Jy_to_flam(653.0,2.19)))
-    Hmag_t = -2.5*np.log10(Hflux/(Jy_to_flam(1040.0,1.6)))
+    Hmag_t = -2.5*np.log10(Hflux/(Jy_to_flam(1040.0,1.63)))
 
+
+    targ = Target(wav,I_lam)
+
+    
     if Lmag!=None:
         targ = Target(wav,I_lam*(10**(-(Lmag-Lmag_t)/2.5)))
 
-    elif Mmag!=None:
+    if Mmag!=None:
         targ = Target(wav,I_lam*(10**(-(Mmag-Mmag_t)/2.5)))
 
-    elif Kmag!=None:
+    if Kmag!=None:
         targ = Target(wav,I_lam*(10**(-(Kmag-Kmag_t)/2.5)))
 
-    elif Hmag!=None:
+    if Hmag!=None:
         targ = Target(wav,I_lam*(10**(-(Hmag-Hmag_t)/2.5)))
-    else: targ = Target(wav,I_lam)
     
     return targ
 
 
 def planet_and_bkg(T_p=300,sg=100,rp=1.0,d=10.0,Lmag=None,Mmag=None,Kmag=None):
     target = sonora_planet(T_p=T_p,sg=sg,rp=rp,d=d,Kmag=Kmag,Lmag=Lmag,Mmag=Mmag)        
+    wav = target.x
     targ_bg = Target(wav,np.zeros(wav.shape))
-    return targ, targ_bg
+    return target, targ_bg
 
 
 def star_and_bkg(T_s=3800,logg=4.5,zz=0.0,rstar=1.0,dstar=20,
@@ -152,7 +141,7 @@ def rotate(origin, point, angle):
 def ADI_scene_targs_lowres(psf_seq,star,lams,
                             planet=None,
                             PAlist=np.linspace(-45,45,90),p_sep=350.0, p_PA=45.0,
-                            psf_seq_c=None):
+                            psf_seq_c=[]):
 
     star_new = star.resample(lams)
 
@@ -166,12 +155,20 @@ def ADI_scene_targs_lowres(psf_seq,star,lams,
     scene = np.zeros([len(PAlist),len(star_new), 108, 108])
     scene_conv = np.zeros(scene.shape)
 
-    if psf_seq_c==False:
+    if len(psf_seq_c)==0:
         for i in range(len(scene)):
-            if planet!= None: scene[i,:,int(coords[1][i]),int(coords[0][i])] = planet_new
-            scene[i,:,54,54] = star_new
+            if planet!= None: 
+                #scene[i,:,int(coords[1][i]),int(coords[0][i])] = planet_new
+                imtmp = np.zeros(scene[i].shape)
+                imtmp[:,54,54] = planet_new
+                sc_planet = ndimage.shift(imtmp,(0,coords[1][i]-54,coords[0][i]-54),order=1)
+                scene[i]+=sc_planet
+            imtmp = np.zeros(scene[i].shape)
+            imtmp[:,54,54] = star_new
+            sc_star = ndimage.shift(imtmp,(0,0,0),order=1)
+            scene[i] += sc_star
             for j in range(len(scene[i])):
-                FTPSF = np.fft.fft2(np.fft.fftshift(psfs[i,j]))
+                FTPSF = np.fft.fft2(np.fft.fftshift(psf_seq[i,j]))
                 FTSCENE = np.fft.fft2(np.fft.fftshift(scene[i,j]))
                 FTCONV = FTPSF*FTSCENE
                 convim = np.fft.ifftshift(np.fft.ifft2(FTCONV))
@@ -181,14 +178,16 @@ def ADI_scene_targs_lowres(psf_seq,star,lams,
     else:
         scene_conv_s = np.zeros(scene.shape)
         for i in range(len(scene)):
-            sc_star = scene[i].copy()
-            sc_star[:,54,54] = star_new
-            sc_planet = scene[i].copy()
+            imtmp = np.zeros(scene[i].shape)
+            imtmp[:,54,54] = star_new
+            sc_star = ndimage.shift(imtmp,(0,0,0),order=1)
             if planet!=None:
-                sc_planet[:,int(coords[1][i]),int(coords[0][i])] = planet_new
+                imtmp = np.zeros(scene[i].shape)
+                imtmp[:,54,54] = planet_new
+                sc_planet = ndimage.shift(imtmp,(0,coords[1][i]-54,coords[0][i]-54),order=1)
             for j in range(len(scene[i])):
-                FTPSF = np.fft.fft2(np.fft.fftshift(psfs[i,j]))
-                FTPSF_C = np.fft.fft2(np.fft.fftshift(psfs_coron[i,j]))
+                FTPSF = np.fft.fft2(np.fft.fftshift(psf_seq[i,j]))
+                FTPSF_C = np.fft.fft2(np.fft.fftshift(psf_seq_c[i,j]))
                 FTSCENE_S = np.fft.fft2(np.fft.fftshift(sc_star[j]))
                 FTSCENE_P = np.fft.fft2(np.fft.fftshift(sc_planet[j]))
                 FTCONV_S = FTSCENE_S * FTPSF_C
@@ -263,7 +262,7 @@ def calc_SNR_lam_ap(signal_cube,bkg_cube,rlams,yc=54,xc=54):
     return np.array(snrs)
 
 
-def calc_SNR_lam_ap_med(signal_cube,bkg_cube,rlams,yc=54,xc=54):
+def calc_SNR_lam_ap_med(signal_cube,bkg_cube,rlams,yc=9,xc=8):
     xs = np.linspace(0,16,17)
     ys = np.linspace(0,17,18)
     dists = np.array([[np.sqrt((x-xc)**2+(y-yc)**2) for x in xs] for y in ys])
@@ -275,7 +274,7 @@ def calc_SNR_lam_ap_med(signal_cube,bkg_cube,rlams,yc=54,xc=54):
     for ll in range(len(rlams)):
         lam = rlams[ll].value
         fwhm = lam*1.0e-6/10.0*206265./0.02
-        toex = np.where(dists < fwhm)
+        toex = np.where(dists < fwhm*1.22)
         sig = np.sum(signal_cube[ll][toex])
         noise = np.sqrt(sig + np.sum(bkg_cube[ll][toex]))
         snrs.append(sig/noise)

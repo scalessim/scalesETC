@@ -16,7 +16,7 @@ import numpy as np
 
 
 class SCALES:
-    def __init__(self,scalesmode,guidestar,verbose=False,fullfr=False,ccurves=False):
+    def __init__(self,scalesmode,guidestar,gain=40.,verbose=False,fullfr=False,ccurves=False,haka=False,hcipy=False):
         self.res = scalesmode.value.split(' ')[0]
         self.mode = scalesmode.value.split(' ')[1].split(':')[0]
         if self.res=='Med-Res': self.med=True
@@ -44,8 +44,8 @@ class SCALES:
 
         self.filt = Filter(lmin=self.wav_min,lmax=self.wav_max,fkw='asahi')
 
-        self.PSF = PSFs(self,guidestar,ccurves=ccurves)
-
+        self.PSF = PSFs(self,guidestar,ccurves=ccurves,haka=haka,hcipy=hcipy)
+        self.gain = gain
 
 
     def image_and_cube(self,targ=None,cube=None,
@@ -53,7 +53,8 @@ class SCALES:
              dit=1,nexps=1,vortex=False,extraction='optimal',
              vapor = 1.0, airmass = 1.0, change_psfs=False,
              shot_off=False,verbose=False,
-             skytrans_off=False,bkg_off=False,bkgsub=True):
+             skytrans_off=False,bkg_off=False,bkgsub=True,
+             bkgsub_shot=False,skip_conv=False):
  
         self.skybg = SkyBG(vapor,airmass)
         self.skytrans = SkyTrans(vapor,airmass)
@@ -79,12 +80,12 @@ class SCALES:
                     'PSF':self.PSF
                     }
             
-        self.fp = FocalPlane(self.args)
+        self.fp = FocalPlane(self.args, self.gain)
 
         if targ!=None:
             res = self.fp.get_fp(dit*u.s,nexps,self.pmat,self.rmat,Target=targ,
                                  bg_off = bkg_off,extraction=extraction,shot_off=shot_off,
-                                 verbose=verbose,medium=self.med,vortex=vortex)
+                                 verbose=verbose,medium=self.med,vortex=vortex,skip_conv=skip_conv)
             if vortex == False:
                 img_seq,IFScube_seq = res
             else: 
@@ -94,15 +95,26 @@ class SCALES:
         elif cube!=None:        
             img_seq,IFScube_seq = self.fp.get_fp(dit*u.s,nexps,self.pmat,self.rmat,cube=cube,
                                                  bg_off = bkg_off,extraction=extraction,shot_off=shot_off,
-                                                 verbose=verbose,medium=self.med,vortex=vortex)
+                                                 verbose=verbose,medium=self.med,vortex=vortex,skip_conv=skip_conv)
 
         
 
         targ_bg = Target(np.linspace(1.8,5.4,1000),np.zeros(1000))
-        img_seq_bg,IFScube_seq_bg = self.fp.get_fp(dit*u.s,nexps,self.pmat,self.rmat,Target=targ_bg,
-                                 bg_off = bkg_off,extraction=extraction,shot_off=shot_off,
+        if bkgsub_shot==False:
+            img_seq_bg,IFScube_seq_bg = self.fp.get_fp(dit*u.s,nexps,self.pmat,self.rmat,Target=targ_bg,
+                                 bg_off = bkg_off,extraction=extraction,shot_off=True,
+                                 verbose=verbose,medium=self.med,vortex=False)
+        else:
+            img_seq_bg,IFScube_seq_bg = self.fp.get_fp(dit*u.s,nexps,self.pmat,self.rmat,Target=targ_bg,
+                                 bg_off = bkg_off,extraction=extraction,shot_off=False,
                                  verbose=verbose,medium=self.med,vortex=False)
 
+        #if vortex==True:    
+        #    img_seq_bg_c,IFScube_seq_bg_c = self.fp.get_fp(dit*u.s,nexps,self.pmat,self.rmat,Target=targ_bg,
+        #                         bg_off = bkg_off,extraction=extraction,shot_off=True,
+        #                         verbose=verbose,medium=self.med,vortex=True)
+        #print('max of datacube:',np.max(IFScube_seq))
+        
         if bkgsub==True:
             if vortex==False:
                 return img_seq-img_seq_bg, IFScube_seq-IFScube_seq_bg, self.rlams
@@ -123,7 +135,7 @@ class SCALES:
              dit=1,nexps=1,extraction='optimal',
              vapor = 1.0, airmass = 1.0, change_psfs=False,
              verbose=False,skytrans_off=False,bkg_off=False,
-             xc=None,yc=None):
+             xc=None,yc=None,skip_conv=False):
 
         if xc==None:
             if self.med==True:
@@ -158,12 +170,12 @@ class SCALES:
                     'PSF':self.PSF
                     }
             
-        self.fp = FocalPlane(self.args)
+        self.fp = FocalPlane(self.args, self.gain)
 
         if targ!=None:
             res = self.fp.get_fp(dit*u.s,nexps,self.pmat,self.rmat,Target=targ,
                                  extraction=extraction,shot_off=True,
-                                 verbose=verbose,medium=self.med)
+                                 verbose=verbose,medium=self.med,skip_conv=skip_conv)
             
             img_seq,IFScube_seq = res
 
@@ -177,7 +189,7 @@ class SCALES:
         elif cube!=None:   
             img_seq,IFScube_seq = self.fp.get_fp(dit*u.s,nexps,self.pmat,self.rmat,cube=cube,
                                                  extraction=extraction,shot_off=True,
-                                                 verbose=verbose,medium=self.med)
+                                                 verbose=verbose,medium=self.med,skip_conv=skip_conv)
 
         
 
@@ -187,6 +199,8 @@ class SCALES:
                                                         verbose=verbose,medium=self.med,vortex=False)
 
         bkgsub_cube = IFScube_seq-IFScube_seq_bg
+        
+        
         SNRcube_seq = []
         SNRlist_seq = []
         for nn in range(nexps):

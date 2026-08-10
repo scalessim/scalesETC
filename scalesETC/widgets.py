@@ -18,6 +18,20 @@ def mode_select(start=0):
     )
     return scalesmode
 
+def imager_mode_select(start=0):
+    opts=['Pa-Beta',
+          'Lp',
+          'Y'
+          ]
+    scalesmode=widgets.Dropdown(
+        options=opts,
+        value=opts[start],
+        description='Mode:',
+        disabled=False,
+    )
+    return scalesmode
+
+
 
 def gs_select_slide():
     guidestar = widgets.FloatSlider(

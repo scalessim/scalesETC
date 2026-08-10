@@ -45,9 +45,9 @@ class Filter(DataFile):
 class ImagerFilter(DataFile):
     def __init__(self, fkw = 'Lp',dsamp=True): #filename='L_filter.txt'):
         if dsamp==True:
-            filename = 'imager_filters/'+fkw+'_dsamp10.txt'
+            filename = 'imager_filters_warm/'+fkw+'_dsamp10.txt'
         else:
-            filename = 'imager_filters/'+fkw+'.txt'
+            filename = 'imager_filters_warm/'+fkw+'.txt'
         self.filename = filename
         self.get_data(yunits=u.dimensionless_unscaled)
 
@@ -68,8 +68,12 @@ class SkyBG(DataFile):
             self.get_data(xunits=u.nm, yunits=u.photon/u.s / u.nm / u.m**2) #the /arcsec**2 screws up the unit conversion
         else:
             raise ValueError('Site model {} does not exist. Choose mk or cp'.format(flat))
+        #print(self.x)
+        #print(self.x.to(u.micron))
+        #stop
         self.y=self.y.to(u.photon/u.s/u.micron/u.cm**2)
         self.y /= u.arcsec**2  #added back /arcsec**2
+        self.x=self.x.to(u.micron)
         #print(self.y)
         #stop
 
@@ -131,7 +135,7 @@ class InstTransEm(DataFile):
 
     def BB(self, temp, wavelengths):
         #flux = blackbody_lambda(wavelengths, temp)*u.sr
-        bb = BlackBody(temperature=temp,scale=1.0*u.erg / (u.cm ** 2 * u.s * u.AA * u.sr))
+        bb = BlackBody(temperature=temp)#,scale=1.0*u.erg / (u.cm ** 2 * u.s * u.AA * u.sr))
         flux = bb(wavelengths)
         out = flux.to(u.photon/u.s/u.cm**2/u.micron/(u.arcsec**2), equivalencies=u.spectral_density(wavelengths))
         return out
