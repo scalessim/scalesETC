@@ -4,7 +4,7 @@ from scipy.ndimage import zoom, shift
 import matplotlib.pyplot as plt
 
 class PSFs:
-    def __init__(self,scales,guidestar,ccurves=False,haka=False,hcipy=False):
+    def __init__(self,scales,guidestar,ccurves=False,haka=False,hcipy=False,iwa=False):
 
         self.lamlist = scales.plams.value
         self.datadir = 'data/PSFs/'
@@ -17,18 +17,31 @@ class PSFs:
             all_psfs = pyfits.getdata(self.datadir+'L_current_psfs_120nm_mag'+str(Hmag_sim)+'.fits')[:,1:109,1:109]
             all_psfs_c = pyfits.getdata(self.datadir+'L_current_coros_120nm_mag'+str(Hmag_sim)+'.fits')[:,1:109,1:109]
 
-        if ccurves==True:
+        if (ccurves==True and hcipy==False):
             self.datadir = 'data/PSFs_OOPAO/'
             if haka==True:
+                print(self.datadir,'haka = ',haka)
                 all_psfs = pyfits.getdata(self.datadir+'L_OOPAO_haka_psf_120nm_40s_mag'+str(Hmag_sim)+'.fits')[:,1:109,1:109]
                 all_psfs_c = pyfits.getdata(self.datadir+'L_OOPAO_haka_coro_120nm_40s_mag'+str(Hmag_sim)+'.fits')[:,1:109,1:109]
+            elif iwa==True:
+                self.datadir = 'data/PSFs_OOPAO_IWA/'
+                print(self.datadir)
+                #all_psfs = pyfits.getdata(self.datadir+'L_IWA_psf_mag'+str(Hmag_sim)+'.fits')[:,1:109,1:109]
+                #all_psfs_c = pyfits.getdata(self.datadir+'L_IWA_coro_mag'+str(Hmag_sim)+'.fits')[:,1:109,1:109]
+                all_psfs = pyfits.getdata(self.datadir+'L_OOPAO_IWA_NCPA100_Sci0_psf_150nm_40s_mag'+str(Hmag_sim)+'.fits')[:,1:109,1:109]
+                all_psfs_c = pyfits.getdata(self.datadir+'L_OOPAO_IWA_NCPA100_Sci0_coro_150nm_40s_mag'+str(Hmag_sim)+'.fits')[:,1:109,1:109]
             else:
                 all_psfs = pyfits.getdata(self.datadir+'L_OOPAO_current_psf_120nm_40s_mag'+str(Hmag_sim)+'.fits')[:,1:109,1:109]
                 all_psfs_c = pyfits.getdata(self.datadir+'L_OOPAO_current_coro_120nm_40s_mag'+str(Hmag_sim)+'.fits')[:,1:109,1:109]
         if hcipy==True:
             self.datadir = 'data/PSFs_HCIpy/'
-            all_psfs = pyfits.getdata(self.datadir+'L_current_psfs_120nm_mag'+str(Hmag_sim)+'.fits')[:,1:109,1:109]
-            all_psfs_c = pyfits.getdata(self.datadir+'L_current_coros_120nm_mag'+str(Hmag_sim)+'.fits')[:,1:109,1:109]
+            if haka==False:
+                all_psfs = pyfits.getdata(self.datadir+'L_current_psfs_120nm_mag'+str(Hmag_sim)+'.fits')[:,1:109,1:109]
+                all_psfs_c = pyfits.getdata(self.datadir+'L_current_coros_120nm_mag'+str(Hmag_sim)+'.fits')[:,1:109,1:109]
+            else:
+                print('loading old haka')
+                all_psfs = pyfits.getdata(self.datadir+'adi_ims_haka_n_20s_mag'+str(Hmag_sim)+'_sum.fits')[:,1:109,1:109]
+                all_psfs_c = pyfits.getdata(self.datadir+'adi_ims_haka_c_20s_mag'+str(Hmag_sim)+'_sum.fits')[:,1:109,1:109]
         
         self.all_psfs = all_psfs
         self.all_psfs_c = all_psfs_c

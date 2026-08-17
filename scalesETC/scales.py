@@ -16,7 +16,8 @@ import numpy as np
 
 
 class SCALES:
-    def __init__(self,scalesmode,guidestar,gain=40.,verbose=False,fullfr=False,ccurves=False,haka=False,hcipy=False):
+    def __init__(self,scalesmode,guidestar,gain=40.,verbose=False,fullfr=False,ccurves=False,
+                 haka=False,hcipy=False,iwa=False):
         self.res = scalesmode.value.split(' ')[0]
         self.mode = scalesmode.value.split(' ')[1].split(':')[0]
         if self.res=='Med-Res': self.med=True
@@ -44,7 +45,7 @@ class SCALES:
 
         self.filt = Filter(lmin=self.wav_min,lmax=self.wav_max,fkw='asahi')
 
-        self.PSF = PSFs(self,guidestar,ccurves=ccurves,haka=haka,hcipy=hcipy)
+        self.PSF = PSFs(self,guidestar,ccurves=ccurves,haka=haka,hcipy=hcipy,iwa=iwa)
         self.gain = gain
 
 

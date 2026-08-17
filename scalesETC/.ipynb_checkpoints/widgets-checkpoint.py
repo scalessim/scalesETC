@@ -59,7 +59,7 @@ def gs_select_freeform():
 
 def gs_select(start=0):
     #opts=[5, 12, 13, 14]
-    opts = range(5,16)
+    opts = range(4,16)
     guidestar=widgets.Dropdown(
         options=opts,
         value=opts[start],
