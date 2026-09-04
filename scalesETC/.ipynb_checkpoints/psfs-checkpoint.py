@@ -77,7 +77,7 @@ class PSFs:
             if med==False:
                 psf_cube.append(tmp2) 
             if med==True:
-                psf_cube.append(tmp2[54-9:54+9,54-8:54+9])
+                psf_cube.append(tmp2[54-9:54+9,54-9:54+8])
         return psf_cube        
 
     def PSF_sequence(self, nframes = 1, verbose=False, vortex=False, med=False):

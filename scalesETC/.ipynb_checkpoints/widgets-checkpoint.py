@@ -57,7 +57,7 @@ def gs_select_freeform():
     return guidestar
 
 
-def gs_select(start=0):
+def gs_select(start=1):
     #opts=[5, 12, 13, 14]
     opts = range(4,16)
     guidestar=widgets.Dropdown(

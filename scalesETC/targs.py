@@ -204,6 +204,85 @@ def ADI_scene_targs_lowres(psf_seq,star,lams,
         scene_conv_s = np.array(scene_conv_s)*u.erg/u.cm/u.cm/u.s/u.um
         return scene, scene_conv, scene_conv_s
 
+
+def ADI_scene_targs_medres(psf_seq,star,lams,
+                            planet=None,
+                            PAlist=np.linspace(-45,45,90),p_sep=350.0, p_PA=45.0,
+                            psf_seq_c=[]):
+
+    star_new = star.resample(lams)
+
+    if planet!=None:
+        planet_new = planet.resample(lams)
+        seps=np.array([p_sep/20.0])
+        position_angles=np.deg2rad([p_PA])
+        posns = np.array([8+seps*np.cos(-position_angles), 9+seps*np.sin(-position_angles)]).T
+        coords = rotate((8,9),posns[0],PAlist)
+
+    scene = np.zeros([len(PAlist),len(star_new), 17, 18])
+    scene_conv = np.zeros(scene.shape)
+
+    if len(psf_seq_c)==0:
+        scene_conv_s = np.zeros(scene.shape)
+        for i in range(len(scene)):
+            imtmp = np.zeros(scene[i].shape)
+            imtmp[:,8,9] = star_new
+            #sc_star = ndimage.shift(imtmp,(0,0,0),order=1)
+            sc_star = imtmp
+            if planet!=None:
+                imtmp = np.zeros(scene[i].shape)
+                imtmp[:,8,9] = planet_new
+                sc_planet_shift = ndimage.shift(imtmp,(0,coords[1][i]-8,coords[0][i]-9),order=1,mode='constant',cval=0)
+                sc_planet_noshift = imtmp
+            for j in range(len(scene[i])):
+                FTPSF = np.fft.fft2(np.fft.fftshift(psf_seq[i,j]))
+                FTPSF_C = np.fft.fft2(np.fft.fftshift(psf_seq[i,j]))
+                FTSCENE_S = np.fft.fft2(np.fft.fftshift(sc_star[j]))
+                FTSCENE_P = np.fft.fft2(np.fft.fftshift(sc_planet[j]))
+                FTCONV_S = FTSCENE_S * FTPSF_C
+                FTCONV_P = FTSCENE_P * FTPSF
+                convim_s = np.real(np.fft.ifftshift(np.fft.ifft2(FTCONV_S)))
+                convim_p = np.real(np.fft.ifftshift(np.fft.ifft2(FTCONV_P)))
+                convim_p_shift = ndimage.shift(convim_p,(0,coords[1][i]-8,coords[0][i]-9),order=1,mode='constant',cval=0)
+                scene_conv[i][j] = convim_s + convim_p_shift
+                convim_sn = np.fft.ifftshift(np.fft.ifft2(FTPSF*FTSCENE_S))
+                scene_conv_s[i][j] = np.real(convim_sn)
+            scene[i] = sc_star+sc_planet_shift
+
+        scene_conv = np.array(scene_conv)*u.erg/u.cm/u.cm/u.s/u.um
+        scene_conv_s = np.array(scene_conv_s)*u.erg/u.cm/u.cm/u.s/u.um
+        return scene, scene_conv, scene_conv_s
+    else:
+        scene_conv_s = np.zeros(scene.shape)
+        for i in range(len(scene)):
+            imtmp = np.zeros(scene[i].shape)
+            imtmp[:,8,9] = star_new
+            #sc_star = ndimage.shift(imtmp,(0,0,0),order=1)
+            sc_star = imtmp
+            if planet!=None:
+                imtmp = np.zeros(scene[i].shape)
+                imtmp[:,8,9] = planet_new
+                sc_planet_shift = ndimage.shift(imtmp,(0,coords[1][i]-8,coords[0][i]-9),order=1,mode='constant',cval=0)
+                sc_planet_noshift = imtmp
+            for j in range(len(scene[i])):
+                FTPSF = np.fft.fft2(np.fft.fftshift(psf_seq[i,j]))
+                FTPSF_C = np.fft.fft2(np.fft.fftshift(psf_seq_c[i,j]))
+                FTSCENE_S = np.fft.fft2(np.fft.fftshift(sc_star[j]))
+                FTSCENE_P = np.fft.fft2(np.fft.fftshift(sc_planet_noshift[j]))
+                FTCONV_S = FTSCENE_S * FTPSF_C
+                FTCONV_P = FTSCENE_P * FTPSF
+                convim_s = np.real(np.fft.ifftshift(np.fft.ifft2(FTCONV_S)))
+                convim_p = np.real(np.fft.ifftshift(np.fft.ifft2(FTCONV_P)))
+                convim_p_shift = ndimage.shift(convim_p,(coords[1][i]-8,coords[0][i]-9),order=1,mode='constant',cval=0)
+                scene_conv[i][j] = convim_s + convim_p_shift
+                convim_sn = np.fft.ifftshift(np.fft.ifft2(FTPSF*FTSCENE_S))
+                scene_conv_s[i][j] = np.real(convim_sn)
+            scene[i] = sc_star+sc_planet_shift
+
+        scene_conv = np.array(scene_conv)*u.erg/u.cm/u.cm/u.s/u.um
+        scene_conv_s = np.array(scene_conv_s)*u.erg/u.cm/u.cm/u.s/u.um
+        return scene, scene_conv, scene_conv_s
+
 def Jy_to_flam(flux_Jy,lam_um):
     fnu_cgs = flux_Jy*1.0e-23
     c_cgs = const.c.to('cm/s').value
