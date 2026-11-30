@@ -19,8 +19,18 @@ def mode_select(start=0):
     return scalesmode
 
 def imager_mode_select(start=0):
-    opts=['Pa-Beta',
+    opts=['Br-Gamma',
+          'CH4s',
+          'Fe-II',
+          'H',
+          'J',
+          'K',
+          'Kcont',
+          'Kp',
+          'Ks',
           'Lp',
+          'Ms',
+          'Pa-Beta',
           'Y'
           ]
     scalesmode=widgets.Dropdown(

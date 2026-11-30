@@ -37,20 +37,26 @@ class DataFile:
         return spectres(wav.value, self.x.value, self.y.value)*self.y.unit
 
 class Filter(DataFile):
-    def __init__(self, fkw = 'filter_perfect',lmin = 2.0, lmax = 5.2, od = -100): #filename='L_filter.txt'):
-        filename = 'ifs_filters/'+fkw+'_'+str(lmin)+'_'+str(lmax)+'.txt'
-        self.filename = filename
-        self.get_data(yunits=u.dimensionless_unscaled)
+    def __init__(self, fkw = 'filter_perfect',lmin = 2.0, lmax = 5.2, mode='', od = -100): #filename='L_filter.txt'):
+        if fkw!='total_throughput':
+            filename = 'ifs_filters/'+fkw+'_'+str(lmin)+'_'+str(lmax)+'.txt'
+            self.filename = filename
+            self.get_data(yunits=u.dimensionless_unscaled)
+        if fkw=='total_throughput':
+            filename = fkw+'_curves/'+mode+'.txt'
+            self.filename = filename
+            self.get_data(yunits=u.dimensionless_unscaled)
 
 class ImagerFilter(DataFile):
-    def __init__(self, fkw = 'Lp',dsamp=True): #filename='L_filter.txt'):
-        if dsamp==True:
-            filename = 'imager_filters_warm/'+fkw+'_dsamp10.txt'
-        else:
-            filename = 'imager_filters_warm/'+fkw+'.txt'
+    def __init__(self, mode = 'Lp',fkw='total_throughput'): #filename='L_filter.txt'):
+        if fkw!='total_throughput':
+            filename = 'imager_filters_warm/'+mode+'_dsamp10.txt'
+        if fkw=='total_throughput':
+            filename = fkw+'_curves/imager_throughput_'+mode+'.txt'
         self.filename = filename
         self.get_data(yunits=u.dimensionless_unscaled)
-
+        self.y=self.y[np.where(self.x.value > 0.9)]
+        self.x=self.x[np.where(self.x.value > 0.9)]
 
 class SkyBG(DataFile):
     def __init__(self, vapor, airmass, flag='mk'):

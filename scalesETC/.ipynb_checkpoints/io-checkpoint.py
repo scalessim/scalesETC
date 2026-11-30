@@ -37,10 +37,15 @@ class DataFile:
         return spectres(wav.value, self.x.value, self.y.value)*self.y.unit
 
 class Filter(DataFile):
-    def __init__(self, fkw = 'filter_perfect',lmin = 2.0, lmax = 5.2, od = -100): #filename='L_filter.txt'):
-        filename = 'ifs_filters/'+fkw+'_'+str(lmin)+'_'+str(lmax)+'.txt'
-        self.filename = filename
-        self.get_data(yunits=u.dimensionless_unscaled)
+    def __init__(self, fkw = 'filter_perfect',lmin = 2.0, lmax = 5.2, mode='', od = -100): #filename='L_filter.txt'):
+        if fkw!='total_throughput':
+            filename = 'ifs_filters/'+fkw+'_'+str(lmin)+'_'+str(lmax)+'.txt'
+            self.filename = filename
+            self.get_data(yunits=u.dimensionless_unscaled)
+        if fkw=='total_throughput':
+            filename = fkw+'_curves/'+mode+'.txt'
+            self.filename = filename
+            self.get_data(yunits=u.dimensionless_unscaled)
 
 class ImagerFilter(DataFile):
     def __init__(self, fkw = 'Lp',dsamp=True): #filename='L_filter.txt'):

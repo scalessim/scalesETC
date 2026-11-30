@@ -295,7 +295,7 @@ def flat_mJy_target(flux_mJy):
     #spec_in is input spectrum in mJy
     #lamsin is input wavelength in microns
 
-    lamsin = np.linspace(1.7,5.5,3000)
+    lamsin = np.linspace(0.9,5.5,5000)
     spec_in = np.ones(lamsin.shape)*flux_mJy
     fnu_cgs = spec_in*1.0e-26 #now in erg/s/cm^2/Hz
     c_cgs = const.c.to('cm/s').value
@@ -339,6 +339,18 @@ def calc_SNR_lam_ap(signal_cube,bkg_cube,rlams,yc=54,xc=54):
         noise = np.sqrt(sig + np.sum(bkg_cube[ll][toex]))
         snrs.append(sig/noise)
     return np.array(snrs)
+
+def calc_SNR_ap_img(signal_im,bkg_im,filt,yc=1024,xc=1024):
+    xs = np.linspace(0,2047,2048)
+    ys = np.linspace(0,2047,2048)
+    dists = np.array([[np.sqrt((x-xc)**2+(y-yc)**2) for x in xs] for y in ys])
+    lam = np.sum(filt.x.value*filt.y.value)/np.sum(filt.y.value)
+    fwhm = lam*1.0e-6/10.0*206265./0.006
+    toex = np.where(dists < fwhm)
+    sig = np.sum(signal_im[toex])
+    noise = np.sqrt(sig + np.sum(bkg_im[toex]))
+    snr=sig/noise
+    return snr
 
 
 def calc_SNR_lam_ap_med(signal_cube,bkg_cube,rlams,yc=9,xc=8):

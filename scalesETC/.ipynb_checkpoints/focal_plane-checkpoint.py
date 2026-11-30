@@ -42,7 +42,7 @@ class FocalPlane:
                Target=None, cube=None, shot_off=False,
                bg_off=False, verbose=False,return_phots=False,
                medium=False, vortex=False,extraction='optimal',
-               skip_conv=False):
+               skip_conv=False,dn_bkg=0,fixpsf=False):
         
 
         skybg = self.SkyBG.resample(self.lam) * self.fov / self.num_spaxel**2        
@@ -90,11 +90,11 @@ class FocalPlane:
 
             if skip_conv==False:
                 if vortex==True:
-                    psf_nc, psf = self.PSF.PSF_sequence(nframes=1, vortex=vortex, med=medium)
+                    psf_nc, psf = self.PSF.PSF_sequence(nframes=1, vortex=vortex, med=medium, fixpsf=fixpsf)
                     img_nc = np.ones((len(self.lam), self.num_spaxel, self.num_spaxel))
     
                 else:
-                    psf = self.PSF.PSF_sequence(nframes=1, vortex=vortex, med=medium)
+                    psf = self.PSF.PSF_sequence(nframes=1, vortex=vortex, med=medium, fixpsf=fixpsf)
             
             if not bg_off:
                 #print('adding bkg')
@@ -161,8 +161,15 @@ class FocalPlane:
             if vortex == True:
                 img_nc_flat = np.matrix(img_nc.reshape(np.prod(img_nc.shape),1))
                 image_nc = np.array(pmat*img_nc_flat).reshape([2048,2048])
-            
+                image_nc+=dn_bkg*dit.value
+
+            #print(np.max(source_spec_in_dn))
+            #print(np.max(img))
+            #print(np.max(img_flat))
             image = np.array(pmat*img_flat).reshape([2048,2048])
+            #print(np.max(image))
+            image+=dn_bkg*dit.value
+            #print(np.max(image))
             #print('sum of projected detector image:',np.sum(image))
             if shot_off==False: 
                 image = np.random.poisson(image)

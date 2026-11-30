@@ -16,49 +16,126 @@ class PSFs:
         if (ccurves==False and hcipy==False):
             all_psfs = pyfits.getdata(self.datadir+'L_current_psfs_120nm_mag'+str(Hmag_sim)+'.fits')[:,1:109,1:109]
             all_psfs_c = pyfits.getdata(self.datadir+'L_current_coros_120nm_mag'+str(Hmag_sim)+'.fits')[:,1:109,1:109]
+            self.lamref=3.4
 
         if (ccurves==True and hcipy==False):
             self.datadir = 'data/PSFs_OOPAO/'
             if haka==True:
-                print(self.datadir,'haka = ',haka)
+                #print(self.datadir,'haka = ',haka)
                 all_psfs = pyfits.getdata(self.datadir+'L_OOPAO_haka_psf_120nm_40s_mag'+str(Hmag_sim)+'.fits')[:,1:109,1:109]
                 all_psfs_c = pyfits.getdata(self.datadir+'L_OOPAO_haka_coro_120nm_40s_mag'+str(Hmag_sim)+'.fits')[:,1:109,1:109]
+                self.lamref=3.776
             elif iwa==True:
                 self.datadir = 'data/PSFs_OOPAO_IWA/'
-                print(self.datadir)
+                #print(self.datadir)
                 #all_psfs = pyfits.getdata(self.datadir+'L_IWA_psf_mag'+str(Hmag_sim)+'.fits')[:,1:109,1:109]
                 #all_psfs_c = pyfits.getdata(self.datadir+'L_IWA_coro_mag'+str(Hmag_sim)+'.fits')[:,1:109,1:109]
                 all_psfs = pyfits.getdata(self.datadir+'L_OOPAO_IWA_NCPA100_Sci0_psf_150nm_40s_mag'+str(Hmag_sim)+'.fits')[:,1:109,1:109]
                 all_psfs_c = pyfits.getdata(self.datadir+'L_OOPAO_IWA_NCPA100_Sci0_coro_150nm_40s_mag'+str(Hmag_sim)+'.fits')[:,1:109,1:109]
+                self.lamref=3.776
             else:
                 all_psfs = pyfits.getdata(self.datadir+'L_OOPAO_current_psf_120nm_40s_mag'+str(Hmag_sim)+'.fits')[:,1:109,1:109]
                 all_psfs_c = pyfits.getdata(self.datadir+'L_OOPAO_current_coro_120nm_40s_mag'+str(Hmag_sim)+'.fits')[:,1:109,1:109]
+                self.lamref=3.776
         if hcipy==True:
             self.datadir = 'data/PSFs_HCIpy/'
             if haka==False:
                 all_psfs = pyfits.getdata(self.datadir+'L_current_psfs_120nm_mag'+str(Hmag_sim)+'.fits')[:,1:109,1:109]
                 all_psfs_c = pyfits.getdata(self.datadir+'L_current_coros_120nm_mag'+str(Hmag_sim)+'.fits')[:,1:109,1:109]
+                self.lamref=3.4
             else:
                 print('loading old haka')
                 all_psfs = pyfits.getdata(self.datadir+'adi_ims_haka_n_20s_mag'+str(Hmag_sim)+'_sum.fits')[:,1:109,1:109]
                 all_psfs_c = pyfits.getdata(self.datadir+'adi_ims_haka_c_20s_mag'+str(Hmag_sim)+'_sum.fits')[:,1:109,1:109]
+                self.lamref=3.4
+
         
         self.all_psfs = all_psfs
         self.all_psfs_c = all_psfs_c
-    
-    def interp_psfs_imfilt(self, psf, lamc=3.4):
-        lam_cent = np.mean(self.lamlist)
+
+    def scale_psf_fourier(self, psf, lam, lam_sim, pix_in=0.02, pix_out=0.006,
+                      nout1=2048, nout2=2048, center_in=None, renorm=True):
+        """Resample a band-limited PSF to a new wavelength and pixel scale.
+
+        Uses exact (sinc) interpolation via a matrix Fourier transform, so the core
+        peak is not smoothed and the optical axis stays on pixel (nout1//2, nout2//2)
+        at every wavelength. The output is normalized to sum 1.
+
+        psf       : 2D input PSF (square), simulated at lam_sim with pixel scale pix_in
+        lam       : output wavelength (same units as lam_sim)
+        lam_sim   : wavelength the INPUT PSF was simulated at (not the band centre)
+        nout1     : output size in y (rows)
+        nout2     : output size in x (columns)
+        center_in : input pixel holding the optical axis (default n//2)
+        """
+        n = psf.shape[0]
+        if center_in is None:
+            center_in = n // 2
+        # put the optical axis at n//2, then at index 0 for the FFT
+        p = np.roll(psf, (n // 2 - center_in, n // 2 - center_in), (0, 1))
+        F = np.fft.fft2(np.fft.ifftshift(p))
+        if n % 2 == 0:                      # drop the ambiguous Nyquist row/column (~0 for an oversampled PSF)
+            F[n // 2, :] = 0
+            F[:, n // 2] = 0
+        f = np.fft.fftfreq(n)               # cycles per input pixel
+
+        # output pixel k is at angle (k - nout//2)*pix_out; at lam_sim that angle is scaled by lam_sim/lam
+        scale = (pix_out / pix_in) * (lam_sim / lam)
+        yin = (np.arange(nout1) - nout1 // 2) * scale
+        xin = (np.arange(nout2) - nout2 // 2) * scale
+        Ey = np.exp(2j * np.pi * np.outer(yin, f))
+        Ex = np.exp(2j * np.pi * np.outer(xin, f))
+        out = (Ey @ F @ Ex.T).real / n**2
+
+        # outside the original field there is no data; zero it to avoid periodic wrap-around
+        out[np.abs(yin) > n / 2 - 1, :] = 0
+        out[:, np.abs(xin) > n / 2 - 1] = 0
+        out = np.clip(out, 0, None)
+        if renorm == True: res = out/out.sum()
+        else: res = out
+        return res
+
+
+    def interp_psfs_fourier(self, psf, lamlist, lam_sim=3.78, **kw):
+        """Broadband PSF: average of monochromatic scaled PSFs, each normalized to sum 1."""
+        out = np.zeros([kw.get('nout1', 2048), kw.get('nout2', 2048)])
+        for lam in lamlist:
+            out += self.scale_psf_fourier(psf, lam, lam_sim, **kw)
+        return out / len(lamlist)
+
+    def interp_psf_cube_fourier(self, psf, lamlist, lam_sim=3.78, **kw):
+        """Broadband PSF: average of monochromatic scaled PSFs, each normalized to sum 1."""
+        out = np.zeros([len(lamlist),kw.get('nout1', 108),kw.get('nout2', 108)])
+        for l in range(len(lamlist)):
+            lam = lamlist[l]
+            out[l] = self.scale_psf_fourier(psf, lam, lam_sim, **kw)
+        return out 
         
-        tmp = zoom(psf,lam_cent/lamc*(0.02/0.006),order=1,grid_mode=False,prefilter=False)
-        if len(tmp) <= 2048:
-            tmp2 = np.zeros([2048,2048])
-            if len(tmp)%2!=0:
-                tmp2[1024-len(tmp)//2:1024+len(tmp)//2,1024-len(tmp)//2:1024+len(tmp)//2]=shift(tmp[:-1,:-1],(-0.5,-0.5),order=1)
-            else:
-                tmp2[1024-len(tmp)//2:1024+len(tmp)//2,1024-len(tmp)//2:1024+len(tmp)//2]=tmp
-        if len(tmp)>2048:
-            tmp2=tmp[len(tmp)//2-1024:1024+len(tmp)//2,len(tmp)//2-1024:1024+len(tmp)//2]
-        return tmp2
+    def interp_psfs_imfilt(self, psf, lamlist, lamc=3.4):
+        psf_out = np.zeros([2048,2048])
+        for lam_cent in lamlist:
+            tmp = zoom(psf,lam_cent/lamc*(0.02/0.006),order=1,grid_mode=False,prefilter=False)
+            tmp = tmp/np.sum(tmp)
+            if len(tmp) <= 2048:
+                tmp2 = np.zeros([2048,2048])
+                if len(tmp)%2!=0:
+                    tmp2[1024-len(tmp)//2:1024+len(tmp)//2,1024-len(tmp)//2:1024+len(tmp)//2]=shift(tmp[:-1,:-1],(-0.5,-0.5),order=1)
+                else:
+                    tmp2[1024-len(tmp)//2:1024+len(tmp)//2,1024-len(tmp)//2:1024+len(tmp)//2]=tmp
+            if len(tmp)>2048:
+                tmp2=tmp[len(tmp)//2-1024:1024+len(tmp)//2,len(tmp)//2-1024:1024+len(tmp)//2]
+            #tmp3 = tmp2/np.max(tmp2)*np.max(psf/np.sum(psf))
+            f = plt.figure()
+            f.add_subplot(121)
+            plt.imshow((psf/np.sum(psf))**0.1)
+            plt.colorbar()
+            f.add_subplot(122)
+            plt.imshow(tmp2**0.1)
+            plt.colorbar()
+            plt.show()
+            #stop
+            psf_out+=tmp2
+        return psf_out/len(lamlist)
 
 
     def interp_psfs_wav(self, psf, lamc=3.4, med=False):
@@ -74,32 +151,58 @@ class PSFs:
                     tmp2[54-len(tmp)//2:54+len(tmp)//2,54-len(tmp)//2:54+len(tmp)//2]=tmp
             if len(tmp)>108:
                 tmp2=tmp[len(tmp)//2-54:54+len(tmp)//2,len(tmp)//2-54:54+len(tmp)//2]
+            tmp3 = tmp2/np.max(tmp2)*np.max(psf/np.sum(psf))
             if med==False:
-                psf_cube.append(tmp2) 
+                psf_cube.append(tmp3) 
             if med==True:
-                psf_cube.append(tmp2[54-9:54+9,54-9:54+8])
+                psf_cube.append(tmp3[54-9:54+9,54-9:54+8])
+            f = plt.figure()
+            f.add_subplot(121)
+            plt.imshow(psf/np.sum(psf))
+            plt.colorbar()
+            f.add_subplot(122)
+            plt.imshow(tmp3)
+            plt.colorbar()
+            plt.show()
+            stop
         return psf_cube        
 
-    def PSF_sequence(self, nframes = 1, verbose=False, vortex=False, med=False):
+    def PSF_sequence(self, nframes = 1, verbose=False, vortex=False, med=False, fixpsf=False):
         psfs = []
         psfs_c = []
         if nframes > len(self.all_psfs):
             rep = True
         else: rep = False
         randints = np.random.choice(len(self.all_psfs),nframes,replace=rep)
+        if fixpsf==True: randints = np.array([0 for ii in range(nframes)])
         #sums = np.sum(np.sum(self.all_psfs[randints],axis=-1),axis=-1)
         #sums_c = np.sum(np.sum(self.all_psfs_c[randints],axis=-1),axis=-1)
         #print(sums,sums_c,sums_c/sums)
         #stop
+        if med==False:
+            nout1=108
+            nout2=108
+        else:
+            nout1=18
+            nout2=17
         for x in range(nframes):
             psfs_sing = self.all_psfs[randints[x]]/np.sum(self.all_psfs[randints[x]])
-            psf_cube = self.interp_psfs_wav(psfs_sing, med=med)
+            #psf_cube = self.interp_psfs_wav(psfs_sing, med=med, lamc=self.lamref)
+            #psf_cube_sums = np.sum(np.sum(psf_cube,axis=-1),axis=-1)
+            #psfs.append(psf_cube/psf_cube_sums[:,None,None])
+            psf_cube = self.interp_psf_cube_fourier(psfs_sing, self.lamlist, lam_sim=self.lamref, 
+                                    pix_in=0.02, pix_out=0.02,nout1=nout1,nout2=nout2, renorm=False)
             psf_cube_sums = np.sum(np.sum(psf_cube,axis=-1),axis=-1)
             psfs.append(psf_cube/psf_cube_sums[:,None,None])
+            #psfs.append(psf_cube)
             if vortex == True:
                 psfs_sing_c = self.all_psfs_c[randints[x]]/np.sum(self.all_psfs[randints[x]])
-                psf_cube_c = self.interp_psfs_wav(psfs_sing_c, med=med)
+                #psf_cube_c = self.interp_psfs_wav(psfs_sing_c, med=med, lamc=self.lamref)
+                #psfs_c.append(psf_cube_c/psf_cube_sums[:,None,None])
+                psf_cube_c = self.interp_psf_cube_fourier(psfs_sing_c, self.lamlist, lam_sim=self.lamref, 
+                                                    pix_in=0.02, pix_out=0.02,nout1=nout1,nout2=nout2,renorm=False)
                 psfs_c.append(psf_cube_c/psf_cube_sums[:,None,None])
+
         psfs = np.array(psfs)
         psfs_c = np.array(psfs_c)
         #print(psfs.shape)
@@ -110,7 +213,7 @@ class PSFs:
         if vortex == False: return psfs
         if vortex == True: return psfs, psfs_c
 
-    def PSF_sequence_imager(self, nframes = 1, verbose=False, vortex=False):
+    def PSF_sequence_imager_lamcent(self, lam_cent, nframes = 1, verbose=False, vortex=False):
         psfs = []
         psfs_c = []
         if nframes > len(self.all_psfs):
@@ -118,17 +221,44 @@ class PSFs:
         else: rep = False
         randints = np.random.choice(len(self.all_psfs),nframes,replace=rep)
         for x in range(nframes):
+            print('interpolating psf')
             psf_sing = self.all_psfs[randints[x]]/np.sum(self.all_psfs[randints[x]])
-            psf_new = self.interp_psfs_imfilt(psf_sing)
+            psf_new = self.interp_psfs_imfilt(psf_sing,lam_cent,lamc=self.lamref)
             psfs.append(psf_new/np.sum(psf_new))
             if vortex == True:
                 psf_sing_c = self.all_psfs_c[randints[x]]/np.sum(self.all_psfs[randints[x]])
-                psf_new_c = self.interp_psfs_imfilt(psf_sing_c)
+                psf_new_c = self.interp_psfs_imfilt(psf_sing_c,lam_cent,lamc=self.lamref)
                 psfs_c.append(psf_new_c/np.sum(psf_new_c))
         psfs = np.array(psfs)
         psfs_c = np.array(psfs_c)
         if vortex == False: return psfs
         if vortex == True: return psfs, psfs_c
+
+
+    def PSF_sequence_imager(self, lamlist, nframes = 1, verbose=False, vortex=False, fixpsf=False):
+            psfs = []
+            psfs_c = []
+            if nframes > len(self.all_psfs):
+                rep = True
+            else: rep = False
+            randints = np.random.choice(len(self.all_psfs),nframes,replace=rep)
+            if fixpsf==True: randints = np.array([0 for ii in range(nframes)])
+
+            for x in range(nframes):
+                #print('interpolating psf')
+                psf_sing = self.all_psfs[randints[x]]/np.sum(self.all_psfs[randints[x]])
+                #psf_new = self.interp_psfs_imfilt(psf_sing,lamlist,lamc=self.lamref)
+                psf_new = self.interp_psfs_fourier(psf_sing, lamlist, lam_sim=self.lamref)
+                psfs.append(psf_new/np.sum(psf_new))
+                if vortex == True:
+                    psf_sing_c = self.all_psfs_c[randints[x]]/np.sum(self.all_psfs[randints[x]])
+                    #psf_new_c = self.interp_psfs_imfilt(psf_sing_c,lamlist,lamc=self.lamref)
+                    psf_new_c = self.interp_psfs_fourier(psf_sing_c, lamlist, lam_sim=self.lamref)
+                    psfs_c.append(psf_new_c/np.sum(psf_new_c))
+            psfs = np.array(psfs)
+            psfs_c = np.array(psfs_c)
+            if vortex == False: return psfs
+            if vortex == True: return psfs, psfs_c
 
     def convolve(self, psf, scene):
         print(psf.shape)
