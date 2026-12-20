@@ -141,7 +141,10 @@ def rotate(origin, point, angle):
 def ADI_scene_targs_lowres(psf_seq,star,lams,
                             planet=None,
                             PAlist=np.linspace(-45,45,90),p_sep=350.0, p_PA=45.0,
-                            psf_seq_c=[]):
+                            psf_seq_c=[], ngrid=108):
+    # ngrid: lenslets on a side (108 original ETC grid, 120 for the DRP grid, SCALES(..., drp=True));
+    # the star sits on the centre lenslet ngrid//2 and the sky orientation is unchanged
+    nc = ngrid//2
 
     star_new = star.resample(lams)
 
@@ -149,10 +152,10 @@ def ADI_scene_targs_lowres(psf_seq,star,lams,
         planet_new = planet.resample(lams)
         seps=np.array([p_sep/20.0])
         position_angles=np.deg2rad([p_PA])
-        posns = np.array([54+seps*np.cos(-position_angles), 54+seps*np.sin(-position_angles)]).T
-        coords = rotate((54,54),posns[0],PAlist)
+        posns = np.array([nc+seps*np.cos(-position_angles), nc+seps*np.sin(-position_angles)]).T
+        coords = rotate((nc,nc),posns[0],PAlist)
 
-    scene = np.zeros([len(PAlist),len(star_new), 108, 108])
+    scene = np.zeros([len(PAlist),len(star_new), ngrid, ngrid])
     scene_conv = np.zeros(scene.shape)
 
     if len(psf_seq_c)==0:
@@ -160,11 +163,11 @@ def ADI_scene_targs_lowres(psf_seq,star,lams,
             if planet!= None: 
                 #scene[i,:,int(coords[1][i]),int(coords[0][i])] = planet_new
                 imtmp = np.zeros(scene[i].shape)
-                imtmp[:,54,54] = planet_new
-                sc_planet = ndimage.shift(imtmp,(0,coords[1][i]-54,coords[0][i]-54),order=1)
+                imtmp[:,nc,nc] = planet_new
+                sc_planet = ndimage.shift(imtmp,(0,coords[1][i]-nc,coords[0][i]-nc),order=1)
                 scene[i]+=sc_planet
             imtmp = np.zeros(scene[i].shape)
-            imtmp[:,54,54] = star_new
+            imtmp[:,nc,nc] = star_new
             sc_star = ndimage.shift(imtmp,(0,0,0),order=1)
             scene[i] += sc_star
             for j in range(len(scene[i])):
@@ -179,12 +182,12 @@ def ADI_scene_targs_lowres(psf_seq,star,lams,
         scene_conv_s = np.zeros(scene.shape)
         for i in range(len(scene)):
             imtmp = np.zeros(scene[i].shape)
-            imtmp[:,54,54] = star_new
+            imtmp[:,nc,nc] = star_new
             sc_star = ndimage.shift(imtmp,(0,0,0),order=1)
             if planet!=None:
                 imtmp = np.zeros(scene[i].shape)
-                imtmp[:,54,54] = planet_new
-                sc_planet = ndimage.shift(imtmp,(0,coords[1][i]-54,coords[0][i]-54),order=1)
+                imtmp[:,nc,nc] = planet_new
+                sc_planet = ndimage.shift(imtmp,(0,coords[1][i]-nc,coords[0][i]-nc),order=1)
             for j in range(len(scene[i])):
                 FTPSF = np.fft.fft2(np.fft.fftshift(psf_seq[i,j]))
                 FTPSF_C = np.fft.fft2(np.fft.fftshift(psf_seq_c[i,j]))
@@ -326,9 +329,9 @@ def calc_SNR_cube(signal_cube,bkg_cube):
     snrcube = signal_cube/np.sqrt(signal_cube+bkg_cube)
     return snrcube
 
-def calc_SNR_lam_ap(signal_cube,bkg_cube,rlams,yc=54,xc=54):
-    xs = np.linspace(0,107,108)
-    ys = np.linspace(0,107,108)
+def calc_SNR_lam_ap(signal_cube,bkg_cube,rlams,yc=54,xc=54,ny=108,nx=108):
+    xs = np.linspace(0,nx-1,nx)
+    ys = np.linspace(0,ny-1,ny)
     dists = np.array([[np.sqrt((x-xc)**2+(y-yc)**2) for x in xs] for y in ys])
     snrs = []
     for ll in range(len(rlams)):
@@ -353,9 +356,10 @@ def calc_SNR_ap_img(signal_im,bkg_im,filt,yc=1024,xc=1024):
     return snr
 
 
-def calc_SNR_lam_ap_med(signal_cube,bkg_cube,rlams,yc=9,xc=8):
-    xs = np.linspace(0,16,17)
-    ys = np.linspace(0,17,18)
+def calc_SNR_lam_ap_med(signal_cube,bkg_cube,rlams,yc=9,xc=8,ny=18,nx=17):
+    # DRP grid (SCALES(..., drp=True)): ny=17, nx=18, centre yc=8, xc=9
+    xs = np.linspace(0,nx-1,nx)
+    ys = np.linspace(0,ny-1,ny)
     dists = np.array([[np.sqrt((x-xc)**2+(y-yc)**2) for x in xs] for y in ys])
     #plt.imshow(dists)
     #plt.scatter(8,9)

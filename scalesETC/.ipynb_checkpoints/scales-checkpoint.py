@@ -42,6 +42,7 @@ class SCALES:
         else:
             self.c2rmat = load_npz(c2rmat_file)
         self.rlams = np.loadtxt(rlams_file)*u.micron
+        
         print(rkey)
         self.filt = Filter(lmin=self.wav_min,lmax=self.wav_max,mode=rkey,fkw=filt_type)
         if filt_type=='total_throughput': self.sc_trans=[1.0]
@@ -50,13 +51,14 @@ class SCALES:
         self.gain = gain
 
 
+
     def image_and_cube(self,targ=None,cube=None,
              inst_emissivities = [0.4],inst_temps = [277*u.K],
              dit=1,nexps=1,vortex=False,extraction='optimal',
              vapor = 1.0, airmass = 1.0, change_psfs=False,
              shot_off=False,verbose=False,
              skytrans_off=False,bkg_off=False,bkgsub=True,
-             bkgsub_shot=False,skip_conv=False,dn_bkg=0):
+             bkgsub_shot=False,skip_conv=False,dn_bkg=0,bgscale=1):
  
         self.skybg = SkyBG(vapor,airmass)
         self.skytrans = SkyTrans(vapor,airmass)
@@ -88,7 +90,7 @@ class SCALES:
             res = self.fp.get_fp(dit*u.s,nexps,self.pmat,self.rmat,Target=targ,
                                  bg_off = bkg_off,extraction=extraction,shot_off=shot_off,
                                  verbose=verbose,medium=self.med,vortex=vortex,dn_bkg=dn_bkg,
-                                 skip_conv=skip_conv)
+                                 skip_conv=skip_conv,bgscale=bgscale)
             if vortex == False:
                 img_seq,IFScube_seq = res
             else: 
@@ -99,7 +101,7 @@ class SCALES:
             img_seq,IFScube_seq = self.fp.get_fp(dit*u.s,nexps,self.pmat,self.rmat,cube=cube,
                                                  bg_off = bkg_off,extraction=extraction,shot_off=shot_off,
                                                  verbose=verbose,medium=self.med,vortex=vortex,dn_bkg=dn_bkg,
-                                                 skip_conv=skip_conv)
+                                                 skip_conv=skip_conv,bgscale=bgscale)
 
         
 
@@ -107,11 +109,11 @@ class SCALES:
         if bkgsub_shot==False:
             img_seq_bg,IFScube_seq_bg = self.fp.get_fp(dit*u.s,nexps,self.pmat,self.rmat,Target=targ_bg,
                                  bg_off = bkg_off,extraction=extraction,shot_off=True,
-                                 verbose=verbose,medium=self.med,vortex=False,dn_bkg=dn_bkg)
+                                 verbose=verbose,medium=self.med,vortex=False,dn_bkg=dn_bkg,bgscale=bgscale)
         else:
             img_seq_bg,IFScube_seq_bg = self.fp.get_fp(dit*u.s,nexps,self.pmat,self.rmat,Target=targ_bg,
                                  bg_off = bkg_off,extraction=extraction,shot_off=False,
-                                 verbose=verbose,medium=self.med,vortex=False,dn_bkg=dn_bkg)
+                                 verbose=verbose,medium=self.med,vortex=False,dn_bkg=dn_bkg,bgscale=bgscale)
 
         #if vortex==True:    
         #    img_seq_bg_c,IFScube_seq_bg_c = self.fp.get_fp(dit*u.s,nexps,self.pmat,self.rmat,Target=targ_bg,
@@ -139,7 +141,8 @@ class SCALES:
              dit=1,nexps=1,extraction='optimal',
              vapor = 1.0, airmass = 1.0, change_psfs=False,
              verbose=False,skytrans_off=False,bkg_off=False,
-             xc=None,yc=None,skip_conv=False,dn_bkg=0,fixpsf=False):
+             xc=None,yc=None,skip_conv=False,dn_bkg=0,
+             fixpsf=False,bgscale=1.0):
 
         if xc==None:
             if self.med==True:
@@ -181,7 +184,7 @@ class SCALES:
             res = self.fp.get_fp(dit*u.s,nexps,self.pmat,self.rmat,Target=targ,
                                  extraction=extraction,shot_off=True,
                                  verbose=verbose,medium=self.med,dn_bkg=dn_bkg,
-                                 skip_conv=skip_conv,fixpsf=fixpsf)
+                                 skip_conv=skip_conv,fixpsf=fixpsf,bgscale=bgscale)
             
             img_seq,IFScube_seq = res
 
@@ -190,7 +193,7 @@ class SCALES:
             img_seq_bg,IFScube_seq_bg = self.fp.get_fp(dit*u.s,nexps,self.pmat,self.rmat,Target=targ_bg,
                                  extraction=extraction,shot_off=True,
                                  verbose=verbose,medium=self.med,vortex=False,
-                                dn_bkg=dn_bkg,fixpsf=fixpsf)
+                                dn_bkg=dn_bkg,fixpsf=fixpsf,bgscale=bgscale)
             #print('max targ+bg val: ',np.max(IFScube_seq))
             #print('max bg val: ',np.max(IFScube_seq_bg))
 
@@ -200,7 +203,7 @@ class SCALES:
             img_seq,IFScube_seq = self.fp.get_fp(dit*u.s,nexps,self.pmat,self.rmat,cube=cube,
                                                  extraction=extraction,shot_off=True,
                                                  verbose=verbose,medium=self.med,dn_bkg=dn_bkg,
-                                                 skip_conv=skip_conv,fixpsf=fixpsf)
+                                                 skip_conv=skip_conv,fixpsf=fixpsf,bgscale=bgscale)
 
         
 
@@ -208,7 +211,7 @@ class SCALES:
                                                         cube=np.zeros(cube.shape)*u.erg/u.cm/u.cm/u.s/u.um,
                                                         extraction=extraction,shot_off=True,
                                                         verbose=verbose,medium=self.med,dn_bkg=dn_bkg,
-                                                       vortex=False,fixpsf=fixpsf)
+                                                       vortex=False,fixpsf=fixpsf,bgscale=bgscale)
 
         bkgsub_cube = IFScube_seq-IFScube_seq_bg
         #print('max bgsub val: ',np.max(bkgsub_cube))

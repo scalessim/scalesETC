@@ -4,7 +4,7 @@ from scipy.ndimage import zoom, shift
 import matplotlib.pyplot as plt
 
 class PSFs:
-    def __init__(self,scales,guidestar,ccurves=False,haka=False,hcipy=False,iwa=False):
+    def __init__(self,scales,guidestar,ccurves=False,haka=False,hcipy=False,iwa=False,full_field=False):
 
         self.lamlist = scales.plams.value
         self.datadir = 'data/PSFs/'
@@ -52,6 +52,36 @@ class PSFs:
         
         self.all_psfs = all_psfs
         self.all_psfs_c = all_psfs_c
+
+        # DRP-grid mode (SCALES(..., drp=True)): also keep the full 110 x 110 libraries (optical
+        # axis at pixel 55 = n//2), so PSF cubes can fill the DRP's 120 x 120 lenslet grid
+        self.all_psfs_full = None
+        self.all_psfs_c_full = None
+        if full_field:
+            fpsf, fcoro = self._psf_files(Hmag_sim, ccurves=ccurves, haka=haka, hcipy=hcipy, iwa=iwa)
+            self.all_psfs_full = pyfits.getdata(fpsf)
+            self.all_psfs_c_full = pyfits.getdata(fcoro)
+
+    @staticmethod
+    def _psf_files(Hmag_sim, ccurves=False, haka=False, hcipy=False, iwa=False):
+        """PSF and coronagraphic PSF library files, as chosen in __init__ (the last match wins there)."""
+        f = None
+        if (ccurves==False and hcipy==False):
+            f = ('data/PSFs/L_current_psfs_120nm_mag', 'data/PSFs/L_current_coros_120nm_mag', '.fits')
+        if (ccurves==True and hcipy==False):
+            if haka==True:
+                f = ('data/PSFs_OOPAO/L_OOPAO_haka_psf_120nm_40s_mag', 'data/PSFs_OOPAO/L_OOPAO_haka_coro_120nm_40s_mag', '.fits')
+            elif iwa==True:
+                f = ('data/PSFs_OOPAO_IWA/L_OOPAO_IWA_NCPA100_Sci0_psf_150nm_40s_mag',
+                     'data/PSFs_OOPAO_IWA/L_OOPAO_IWA_NCPA100_Sci0_coro_150nm_40s_mag', '.fits')
+            else:
+                f = ('data/PSFs_OOPAO/L_OOPAO_current_psf_120nm_40s_mag', 'data/PSFs_OOPAO/L_OOPAO_current_coro_120nm_40s_mag', '.fits')
+        if hcipy==True:
+            if haka==False:
+                f = ('data/PSFs_HCIpy/L_current_psfs_120nm_mag', 'data/PSFs_HCIpy/L_current_coros_120nm_mag', '.fits')
+            else:
+                f = ('data/PSFs_HCIpy/adi_ims_haka_n_20s_mag', 'data/PSFs_HCIpy/adi_ims_haka_c_20s_mag', '_sum.fits')
+        return f[0]+str(Hmag_sim)+f[2], f[1]+str(Hmag_sim)+f[2]
 
     def scale_psf_fourier(self, psf, lam, lam_sim, pix_in=0.02, pix_out=0.006,
                       nout1=2048, nout2=2048, center_in=None, renorm=True):
@@ -167,7 +197,12 @@ class PSFs:
             stop
         return psf_cube        
 
-    def PSF_sequence(self, nframes = 1, verbose=False, vortex=False, med=False, fixpsf=False):
+    def PSF_sequence(self, nframes = 1, verbose=False, vortex=False, med=False, fixpsf=False, nout=None):
+        """nout=(ny, nx): output lenslet grid (DRP-grid mode); uses the full-field libraries if loaded.
+        The optical axis is at lenslet (ny//2, nx//2)."""
+        src, src_c = self.all_psfs, self.all_psfs_c
+        if nout is not None and self.all_psfs_full is not None:
+            src, src_c = self.all_psfs_full, self.all_psfs_c_full
         psfs = []
         psfs_c = []
         if nframes > len(self.all_psfs):
@@ -175,6 +210,7 @@ class PSFs:
         else: rep = False
         randints = np.random.choice(len(self.all_psfs),nframes,replace=rep)
         if fixpsf==True: randints = np.array([0 for ii in range(nframes)])
+        print(randints)
         #sums = np.sum(np.sum(self.all_psfs[randints],axis=-1),axis=-1)
         #sums_c = np.sum(np.sum(self.all_psfs_c[randints],axis=-1),axis=-1)
         #print(sums,sums_c,sums_c/sums)
@@ -185,8 +221,10 @@ class PSFs:
         else:
             nout1=18
             nout2=17
+        if nout is not None:
+            nout1, nout2 = int(nout[0]), int(nout[1])
         for x in range(nframes):
-            psfs_sing = self.all_psfs[randints[x]]/np.sum(self.all_psfs[randints[x]])
+            psfs_sing = src[randints[x]]/np.sum(src[randints[x]])
             #psf_cube = self.interp_psfs_wav(psfs_sing, med=med, lamc=self.lamref)
             #psf_cube_sums = np.sum(np.sum(psf_cube,axis=-1),axis=-1)
             #psfs.append(psf_cube/psf_cube_sums[:,None,None])
@@ -196,7 +234,7 @@ class PSFs:
             psfs.append(psf_cube/psf_cube_sums[:,None,None])
             #psfs.append(psf_cube)
             if vortex == True:
-                psfs_sing_c = self.all_psfs_c[randints[x]]/np.sum(self.all_psfs[randints[x]])
+                psfs_sing_c = src_c[randints[x]]/np.sum(src[randints[x]])
                 #psf_cube_c = self.interp_psfs_wav(psfs_sing_c, med=med, lamc=self.lamref)
                 #psfs_c.append(psf_cube_c/psf_cube_sums[:,None,None])
                 psf_cube_c = self.interp_psf_cube_fourier(psfs_sing_c, self.lamlist, lam_sim=self.lamref, 
