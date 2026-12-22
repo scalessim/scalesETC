@@ -40,14 +40,56 @@ def bin_rect_channels(rmat, c2rmat, rlams, nbin=2):
     return rnew, cnew, lnew
 
 
+def drp_mode_label(rkey):
+    """Folder label of a mode: 'Low-Res_L' -> 'LowResL', 'Med-Res_K' -> 'MedResK'."""
+    return rkey.replace('-', '').replace('_', '')
+
+
+DRP_MAT_FILES = ('{k}.npz', '{k}_lams.txt', '{k}_rect_opt.npz', '{k}_rect_lams.txt')   # + optional {k}_rect_c2.npz
+
+
+def find_drp_mats(drp_dir, rkey, nchan=None):
+    """Folder of a mode's DRP-grid matrices: drp_dir/<label>-nchan<N>/ (e.g.
+    data/drp_mats/LowResL-nchan27/), holding {rkey}.npz and {rkey}_lams.txt (projection),
+    {rkey}_rect_opt.npz, {rkey}_rect_lams.txt and optionally {rkey}_rect_c2.npz (extraction).
+    nchan=None picks the mode's only set and is an error if there are several.
+    Returns (folder path ending in '/', nchan)."""
+    label = drp_mode_label(rkey)
+    root = os.path.join(drp_dir, '')
+    avail = {}
+    if os.path.isdir(root):
+        for name in os.listdir(root):
+            pre, sep, n = name.partition('-nchan')
+            if pre == label and sep and n.isdigit() and os.path.isdir(root + name):
+                avail[int(n)] = root + name + '/'
+    have = ', '.join(str(n) for n in sorted(avail)) or 'none'
+    if not avail:
+        raise FileNotFoundError(f'drp=True: no DRP-grid matrices for {rkey} in {os.path.abspath(root)} '
+                                f'(expected a folder named {label}-nchan<N>)')
+    if nchan is None:
+        if len(avail) != 1:
+            raise ValueError(f'drp=True: {rkey} has DRP-grid matrices for nchan = {have} in '
+                             f'{os.path.abspath(root)}; pass nchan= to choose one')
+        nchan = next(iter(avail))
+    if nchan not in avail:
+        raise FileNotFoundError(f'drp=True: no {label}-nchan{nchan} folder in {os.path.abspath(root)} '
+                                f'(available for {rkey}: nchan = {have})')
+    d = avail[nchan]
+    missing = [f.format(k=rkey) for f in DRP_MAT_FILES if not os.path.isfile(d + f.format(k=rkey))]
+    if missing:
+        raise FileNotFoundError(f"drp=True: {os.path.abspath(d)} is missing {', '.join(missing)}")
+    return d, nchan
+
+
 class SCALES:
     def __init__(self,scalesmode,guidestar,gain=40.,verbose=False,fullfr=False,ccurves=False,
                  haka=False,hcipy=False,iwa=False,filt_type='asahi',
                  drp=False,drp_dir='data/drp_mats/',read_noise_dn=0.0,spaxel_scale=0.02,
                  nchan=None):
-        """drp=True: DRP-grid mode. Uses the projection matrix and DRP rectmats in drp_dir
-        ({rkey}.npz + {rkey}_lams.txt, {rkey}_rect_opt.npz, {rkey}_rect_c2.npz, {rkey}_rect_lams.txt,
-        written by sim_oversampled_rectmat.py --etc), so scenes and PSFs are on the DRP lenslet grid
+        """drp=True: DRP-grid mode. Uses the projection matrix and DRP rectmats in
+        drp_dir/<mode>-nchan<nchan>/ ({rkey}.npz + {rkey}_lams.txt, {rkey}_rect_opt.npz,
+        {rkey}_rect_c2.npz, {rkey}_rect_lams.txt, written by sim_oversampled_rectmat.py --etc; see
+        find_drp_mats), so scenes and PSFs are on the DRP lenslet grid
         (LowRes 120 x 120, MedRes 17 x 18, optical axis at lenslet (ny//2, nx//2)), cubes are
         extracted as the DRP does ('horne' or 'chi2_lenslet') with the DRP's channels,
         and the background per spaxel uses spaxel_scale (arcsec)**2. read_noise_dn enters only the
@@ -58,9 +100,13 @@ class SCALES:
         (original grid: unweighted whole-detector fit) or 'chi2_lenslet' (per-lenslet weighted
         fit, as the DRP). extraction='optimal' raises an error: use 'aperture' or 'horne'.
 
-        nchan (original grid only): number of extracted channels. None (default) = the full
-        rectmat sampling (Low-Res 54, Med-Res 1900); half of it (Low-Res 27, Med-Res 950) merges
-        each pair of adjacent channels (see bin_rect_channels)."""
+        nchan: number of extracted channels.
+        Original grid (drp=False): None (default) = the full rectmat sampling (Low-Res 54, Med-Res
+        1900); half of it (Low-Res 27, Med-Res 950) merges each pair of adjacent channels (see
+        bin_rect_channels).
+        DRP grid (drp=True): selects the matrix set in drp_dir/<mode>-nchan<nchan>/, e.g.
+        data/drp_mats/LowResL-nchan27/ (see find_drp_mats). None = the mode's only set; if the
+        mode has several, nchan must be given."""
         self.res = scalesmode.value.split(' ')[0]
         self.mode = scalesmode.value.split(' ')[1].split(':')[0]
         if self.res=='Med-Res': self.med=True
@@ -95,19 +141,12 @@ class SCALES:
                     raise ValueError(f'{rkey}: nchan must be {nfull} or {nfull//2}, got {nchan}')
                 rm, c2, rl = bin_rect_channels(self.rmat, self.c2rmat, self.rlams.value, 2)
                 self.rmat, self.c2rmat, self.rlams = rm, c2, rl*u.micron
-        elif nchan is not None:
-            raise ValueError('nchan applies to the original grid only (drp=False); '
-                             'DRP-grid channels come from the DRP rectmats in drp_dir')
 
         self.drp_args = {}
         if drp:
             from scalesETC.drp_extract import load_cube_shape
-            d = os.path.join(drp_dir, '')
-            missing = [f for f in (rkey+'.npz', rkey+'_lams.txt', rkey+'_rect_opt.npz', rkey+'_rect_lams.txt')
-                       if not os.path.isfile(d+f)]
-            if missing:
-                raise FileNotFoundError(f"drp=True: no DRP-grid matrices for {rkey} in {os.path.abspath(d)} "
-                                        f"(missing {', '.join(missing)})")
+            d, self.drp_nchan = find_drp_mats(drp_dir, rkey, nchan)
+            self.drp_mat_dir = d
             self.pmat = load_npz(d+rkey+'.npz').tocsr()
             self.pshape = load_cube_shape(d+rkey+'.npz')
             if self.pmat.shape[0] != 2048*2048:          # ETC orientation: (N_det, N_cube)
@@ -130,6 +169,9 @@ class SCALES:
                 raise ValueError(f'{rkey}: projection matrix {self.pmat.shape}, cube shape {self.pshape}, {len(self.plams)} wavelengths')
             if self.rmat.shape[0] != np.prod(self.rshape) or len(self.rlams) != self.rshape[0]:
                 raise ValueError(f'{rkey}: rectmat {self.rmat.shape}, cube shape {self.rshape}, {len(self.rlams)} wavelengths')
+            if self.rshape[0] != self.drp_nchan:
+                raise ValueError(f'{d}: folder is labelled nchan{self.drp_nchan} but its rectmat has '
+                                 f'{self.rshape[0]} channels')
             if tuple(self.pshape[1:]) != tuple(self.rshape[1:]):
                 raise ValueError(f'{rkey}: projection grid {self.pshape[1:]} != rectmat grid {self.rshape[1:]}')
             self.grid = tuple(self.pshape[1:])
